@@ -40,15 +40,17 @@
 #   Section 9.  Posterior summaries and inference
 #   Section 10. Figures
 #
-# CBA Framework:
-#   Net Benefit^(s) = Fiscal_Savings^(s) - Behavioral_Cost^(s)
+# CBA Framework (REVISION 6):
+#   Net social benefit^(s) = Student account^(s) + Federal account^(s)
+#                            + Institutional account^(s)
 #
-#   Fiscal savings:   reduced federal lending on overage x subsidy rate
-#   Behavioral cost:  lost human capital for cap-constrained dropouts
-#                     (integral of positive MTE over displaced margin)
+#   Tuition, loans, subsidies, and taxes are transfers between accounts and
+#   net out, leaving -forgone earnings + efficiency gain + avoided
+#   instructional cost. Forgone earnings use each displaced completer's
+#   expected return, TT(phat) = I(phat)/phat (Section 5).
 #
 #   Policy is efficient when displaced students have negative or near-zero
-#   returns; inefficient when displaced students have strongly positive MTE.
+#   returns; inefficient when displaced students have strongly positive returns.
 #
 # Requirements:
 #   R 4.4.x
@@ -142,6 +144,26 @@
 #   the data (geometric mean salary of non-completers) instead of the
 #   undocumented $47,000. CBA and posterior results change; MTE and treatment
 #   parameters do not.
+#
+# REVISION 11 (Nov 2026; mirrors Stata_code12.do): Fig. 12.2 redrawn as the
+#   estimated MTE curve (posterior mean) with the true MTE from the DGP; the
+#   hard-coded "policy-affected" band (u in [0.30, 0.65]) is removed, u now
+#   runs from 0 to 1, and the file is renamed fig12_2_mte_R.png. The
+#   true-MTE parameters are now set in Section 1 (used by Section 2 and
+#   Fig. 12.2). Section 6 prints the expected number of displaced students.
+#   Comments corrected (CBA framework, Section 6 header). No results change.
+#
+# REVISION 12 (Nov 2026; mirrors Stata_code12.do): THESE CHANGE RESULTS.
+#   (1) Returns are converted to dollars as (exp(TT) - 1) x base salary
+#       instead of TT x base salary (TT is in log points). Applies to
+#       forgone earnings and the efficiency gain in Section 6 (point estimate
+#       and sensitivity check) and in every posterior draw (Section 7).
+#       Forgone earnings, lost tax revenue, the student and federal accounts,
+#       net social benefit, the benefit-cost ratio, and the figures built
+#       from them change. The MTE, treatment parameters, PRTE, displacement,
+#       and institutional accounts do not.
+#   (2) "MPRTE" renamed "PRTE" throughout (mprte -> prte, mprte_s -> prte_s,
+#       etc.). sim_results_ch12.dta now stores prte_s instead of mprte_s.
 # ==============================================================================
 
 
@@ -310,6 +332,11 @@ prior_hw_subsidy <- 0.05   # Half-width of uniform prior on subsidy rate
 prior_sd_tuition <- 0.08   # SD of log tuition multiplier
 tax_lo           <- 0.15   # Tax-rate prior: uniform lower bound
 tax_hi           <- 0.25   # Tax-rate prior: uniform upper bound
+# True MTE in the DGP (Generate_Example_12_1.do, REVISION 3): MTE(u) =
+# a0 + a1*u + a2*u^2. Used in Section 2 and in Fig. 12.2 (REVISION 11).
+a0_true <-  0.40
+a1_true <- -0.40
+a2_true <-  0.10
 
 
 # ------------------------------------------------------------------------------
@@ -475,9 +502,7 @@ if (!dl_ok) {
   # on gains (Carneiro, Heckman, & Vytlacil, 2011). True ATE = 0.233.
   # Selection on levels: students with higher resistance have higher
   # earnings without the degree, so naive OLS is biased.
-  a0_true <-  0.40
-  a1_true <- -0.40
-  a2_true <-  0.10
+  # a0_true, a1_true, a2_true are set in Section 1 (REVISION 11).
 
   u_true    <- pnorm(-epsilon)                       # U_D: resistance
   mte_true  <- a0_true + a1_true*u_true + a2_true*u_true^2
@@ -804,8 +829,9 @@ cat(sprintf("Check (should equal ATE): %6.4f\n",
 #   (a) Remaining: find alternative financing; remain enrolled; D stays 1
 #   (b) Displaced: cannot cover the gap; D switches from 1 to 0
 #
-# Displaced students bear the behavioral cost of the policy: they forego
-# a return equal to their estimated MTE x discounted salary profile.
+# Displaced students bear the behavioral cost of the policy: they forgo
+# their expected return, TT(phat) = I(phat)/phat (Section 5), applied to
+# the base salary and discounted over the earnings horizon.
 # ------------------------------------------------------------------------------
 
 cat("\n============================================================\n")
@@ -822,29 +848,30 @@ print(summary(dat$p_displaced[dat$masters == 1 & dat$above_cap == 1]))
 dat$displaced_E <- dat$p_displaced * dat$masters    # Expected D: 1 -> 0 switchers
 print(summary(dat$displaced_E))
 
-# ── Policy-relevant treatment effect for displaced students ("MPRTE") ───────
+# ── Policy-relevant treatment effect for displaced students (PRTE) ─────────
 # Displacement-weighted average of each completer's expected return,
-# TT(phat) = I(phat)/phat (REVISION 2). Names keep the "mprte" label from
-# earlier drafts; conceptually this is a PRTE for a discrete policy.
+# TT(phat) = I(phat)/phat (REVISION 2). This is a PRTE for a discrete policy;
+# objects named "mprte" in earlier drafts were renamed "prte" in REVISION 12.
 # Each student is weighted by their share of total expected displacement.
 # Restricted to completers (displaced_E = 0 for non-completers by construction).
 #
 # Interpretation:
-#   MPRTE > 0  -> cap displaces high-return students (efficiency loss)
-#   MPRTE ~ 0  -> cap displaces marginal students (efficiency neutral)
-#   MPRTE < 0  -> cap displaces low-return students (efficiency gain)
+#   PRTE > 0  -> cap displaces high-return students (efficiency loss)
+#   PRTE ~ 0  -> cap displaces marginal students (efficiency neutral)
+#   PRTE < 0  -> cap displaces low-return students (efficiency gain)
 total_disp <- sum(dat$displaced_E[dat$masters == 1])
-mprte_weight <- ifelse(dat$masters == 1, dat$displaced_E / total_disp, NA_real_)
-mprte_i <- ifelse(dat$masters == 1, dat$tt_hat * mprte_weight, NA_real_)
-mprte <- sum(mprte_i, na.rm = TRUE)
+cat(sprintf("Expected number displaced (sum of p_displaced): %.1f\n", total_disp))
+prte_weight <- ifelse(dat$masters == 1, dat$displaced_E / total_disp, NA_real_)
+prte_i <- ifelse(dat$masters == 1, dat$tt_hat * prte_weight, NA_real_)
+prte <- sum(prte_i, na.rm = TRUE)
 
 cat("\n--- Treatment Parameter Hierarchy (Point Estimates) ---\n")
 cat(sprintf("ATE   (population average):           %6.4f\n", ate))
 cat(sprintf("ATT   (E[MTE | D=1], completers):     %6.4f\n", att))
 cat(sprintf("ATU   (E[MTE | D=0], non-completers): %6.4f\n", atu))
-cat(sprintf("MPRTE (cap-displaced margin):         %6.4f\n", mprte))
-cat("\nMPRTE compares the average return of displaced students with the\n")
-cat("average return of all completers (ATT). If MPRTE > ATT, the cap removes\n")
+cat(sprintf("PRTE  (displaced completers):         %6.4f\n", prte))
+cat("\nPRTE compares the average return of displaced students with the\n")
+cat("average return of all completers (ATT). If PRTE > ATT, the cap removes\n")
 cat("students with above-average returns among completers (efficiency loss).\n")
 
 # ── Present value factor ─────────────────────────────────────────────────────
@@ -937,14 +964,16 @@ write_word_table(t2, "12.2", "Simulation assumptions",
 # rate), so avoided debt service and the subsidy are consistent.
 comp <- dat$masters == 1
 
-# Forgone earnings (pre-tax): TT(phat) x base_salary x PV factor ($000s)
-dat$behav_cost_i <- dat$displaced_E * pmax(0, dat$tt_hat) *
+# Forgone earnings (pre-tax): (exp(TT) - 1) x base_salary x PV factor ($000s)
+# (REVISION 12). TT(phat) is in log points; exp(TT) - 1 converts it to the
+# proportional earnings gain before it is applied to the base salary.
+dat$behav_cost_i <- dat$displaced_E * pmax(0, exp(dat$tt_hat) - 1) *
   (base_salary / 1000) * pv_factor
-# Note: pmax(0, TT) reflects that only students with positive returns suffer a
+# Note: pmax(0, .) reflects that only students with positive returns suffer a
 # human capital loss. Displaced students with negative TT represent an
 # efficiency GAIN (removing low-return borrowers).
 BC_point <- sum(dat$behav_cost_i[comp])
-dat$efficiency_gain_i <- dat$displaced_E * pmax(0, -dat$tt_hat) *
+dat$efficiency_gain_i <- dat$displaced_E * pmax(0, 1 - exp(dat$tt_hat)) *
   (base_salary / 1000) * pv_factor
 EG_point <- sum(dat$efficiency_gain_i[comp])
 
@@ -1041,8 +1070,8 @@ for (k in seq_len(nrow(sens))) {
   de_k <- de_all[comp]
   tt_k <- dat$tt_hat[comp]
   pv_k <- (1 - (1 + discount_rate)^(-sens$horizon[k])) / discount_rate
-  bc_k <- sum(de_k * pmax(0,  tt_k) * (base_salary / 1000) * pv_k)
-  eg_k <- sum(de_k * pmax(0, -tt_k) * (base_salary / 1000) * pv_k)
+  bc_k <- sum(de_k * pmax(0, exp(tt_k) - 1) * (base_salary / 1000) * pv_k)
+  eg_k <- sum(de_k * pmax(0, 1 - exp(tt_k)) * (base_salary / 1000) * pv_k)
   ai_k <- sum(de_k * (dat$gross_tuition[comp] - dat$net_inst_rev[comp]))
   fs_k <- sum(subsidy_rate * (de_all * dat$grad_plus_loans +
                 (dat$above_cap - de_all) * dat$loan_overage))
@@ -1102,7 +1131,7 @@ sim_results <- data.frame(
   draw             = 1:S_draws,
   b0_s             = NA_real_, b1_s = NA_real_, b2_s = NA_real_,
   m0_s             = NA_real_, m1_s = NA_real_, m2_s = NA_real_,
-  ate_s            = NA_real_, att_s = NA_real_, atu_s = NA_real_, mprte_s = NA_real_,
+  ate_s            = NA_real_, att_s = NA_real_, atu_s = NA_real_, prte_s = NA_real_,
   fiscal_s         = NA_real_,   # Federal subsidy savings
   tax_loss_s       = NA_real_,   # Lost tax revenue
   behav_cost_s     = NA_real_,   # Forgone earnings, pre-tax
@@ -1173,18 +1202,19 @@ for (s in 1:S_draws) {
   # Expected return for each completer, TT(phat) = I(phat)/phat
   mte_s <- I_s / dat$phat
 
-  # PRTE ("MPRTE"): displacement-weighted average of TT for this draw.
+  # PRTE: displacement-weighted average of TT for this draw.
   # Reuses total_disp scalar from Section 6 (constant across draws since
   # displaced_E is a function of loan_overage, not the MTE polynomial).
-  mprte_i_s <- ifelse(dat$masters == 1, dat$displaced_E * mte_s / total_disp, NA_real_)
-  mprte_s <- sum(mprte_i_s, na.rm = TRUE)
+  prte_i_s <- ifelse(dat$masters == 1, dat$displaced_E * mte_s / total_disp, NA_real_)
+  prte_s <- sum(prte_i_s, na.rm = TRUE)
 
   # Behavioral cost: human capital loss for displaced high-return students
-  bc_i_s       <- dat$displaced_E * pmax(0, mte_s) * (base_sal_s / 1000) * pv_factor
+  # (exp(TT) - 1) converts log points to a proportional gain (REVISION 12)
+  bc_i_s       <- dat$displaced_E * pmax(0, exp(mte_s) - 1) * (base_sal_s / 1000) * pv_factor
   behav_cost_s <- sum(bc_i_s[dat$masters == 1])
 
   # Efficiency gain: removing low-return constrained students
-  eg_i_s       <- dat$displaced_E * pmax(0, -mte_s) * (base_sal_s / 1000) * pv_factor
+  eg_i_s       <- dat$displaced_E * pmax(0, 1 - exp(mte_s)) * (base_sal_s / 1000) * pv_factor
   effic_gain_s <- sum(eg_i_s[dat$masters == 1])
 
   # Accounts (REVISION 6; see Section 6)
@@ -1219,7 +1249,7 @@ for (s in 1:S_draws) {
   sim_results[s, ] <- list(
     s, b0_s, b1_s, b2_s,
     m0_s, m1_s, m2_s,
-    ate_s, att_s, atu_s, mprte_s,
+    ate_s, att_s, atu_s, prte_s,
     fiscal_s, tax_loss_s, behav_cost_s, effic_gain_s,
     avoid_tuition_s, avoid_instr_s,
     student_acct_s, federal_acct_s, inst_acct_s,
@@ -1275,25 +1305,25 @@ cat(sprintf("\nP(Federal account > 0): %5.3f\n",
             mean(sim_results$federal_acct_s > 0)))
 
 print(sim_results %>%
-  summarise(across(c(m0_s, m1_s, m2_s, ate_s, att_s, atu_s, mprte_s),
+  summarise(across(c(m0_s, m1_s, m2_s, ate_s, att_s, atu_s, prte_s),
                     list(mean = mean, sd = sd))))
 
 # ── Treatment Parameter Posterior Summary (Sects. 12.3.3 and 12.6.3) ─────────
-# Posterior means and 95% credible intervals for ATE, ATT, MPRTE, ATU.
+# Posterior means and 95% credible intervals for ATE, ATT, PRTE, ATU.
 # These four numbers are reported in the text and provide
-# the inferential basis for the MPRTE > ATT claim in the chapter narrative.
+# the inferential basis for the PRTE > ATT claim in the chapter narrative.
 cat("\n--- Treatment Parameter Posterior (log-salary units) ---\n")
-for (v in c("ate_s", "att_s", "mprte_s", "atu_s")) {
+for (v in c("ate_s", "att_s", "prte_s", "atu_s")) {
   summarize_ci(sim_results[[v]], v, digits = 4)
 }
 
-# ── P(MPRTE > ATT) - formal inferential statement ────────────────────────────
+# ── P(PRTE > ATT) - formal inferential statement ────────────────────────────
 # The chapter's central policy claim -- that the cap pushes out students with
-# above-average returns among completers -- is true if MPRTE > ATT in the
+# above-average returns among completers -- is true if PRTE > ATT in the
 # posterior. We compute this probability directly from the joint draws.
-p_mprte_gt_att <- mean(sim_results$mprte_s > sim_results$att_s)
-cat(sprintf("\nP(MPRTE > ATT | data): %5.3f   (posterior probability cap binds high-return margin)\n",
-            p_mprte_gt_att))
+p_prte_gt_att <- mean(sim_results$prte_s > sim_results$att_s)
+cat(sprintf("\nP(PRTE > ATT | data): %5.3f   (posterior probability that displaced completers have above-average returns)\n",
+            p_prte_gt_att))
 
 # ── P(Net Benefit > 0) ───────────────────────────────────────────────────────
 p_positive <- mean(sim_results$pnb_positive_s)
@@ -1425,44 +1455,33 @@ fig12_1 <- ggplot(sim_results, aes(x = net_benefit_s)) +
 save_fig(fig12_1, "fig12_1_posterior_nb_R.png")
 
 # ------------------------------------------------------------------------------
-# Fig. 12.2: MTE Curve with Policy-Affected Region Shaded
-# Based on posterior mean MTE polynomial coefficients.
+# Fig. 12.2: Estimated MTE Curve (REVISION 11)
+# Posterior-mean MTE polynomial (Eq. 12.3), with the true MTE from the DGP.
+# The earlier hard-coded "policy-affected" band (u in [0.30, 0.65]) is
+# removed: displaced completers have u < phat, not a fixed range of u.
 # ------------------------------------------------------------------------------
-b0_pm <- mean(sim_results$m0_s)
-b1_pm <- mean(sim_results$m1_s)
-b2_pm <- mean(sim_results$m2_s)
+m0_pm <- mean(sim_results$m0_s)
+m1_pm <- mean(sim_results$m1_s)
+m2_pm <- mean(sim_results$m2_s)
 
-# Identify policy-affected u range:
-# Students pushed out by the cap tend to cluster in the intermediate-u range.
-# Those with u near 0 (low resistance) self-select regardless of credit access.
-# Those with u near 1 (high resistance) would not enroll even without the cap.
-# The cap binds most tightly for students in u in [0.30, 0.65] (medium resistance).
-# UNDER REVIEW (outline Author note 6): these thresholds are hardcoded, not
-# derived from the displacement weights or the loan overage distribution.
-# mte_cap_neg is empty whenever the MTE is positive throughout [0.30, 0.65].
-mte_curve <- data.frame(u = (1:100) / 100)
-mte_curve$mte <- b0_pm + b1_pm*mte_curve$u + b2_pm*mte_curve$u^2
-mte_curve$region_cap <- mte_curve$u >= 0.30 & mte_curve$u <= 0.65
-mte_curve$mte_cap_pos <- ifelse(mte_curve$region_cap & mte_curve$mte > 0, mte_curve$mte, NA_real_)
-mte_curve$mte_cap_neg <- ifelse(mte_curve$region_cap & mte_curve$mte < 0, mte_curve$mte, NA_real_)
+u_grid <- seq(0, 1, by = 0.01)                    # u = 0, 0.01, ..., 1
+mte_curve <- rbind(
+  data.frame(u = u_grid, mte = m0_pm + m1_pm*u_grid + m2_pm*u_grid^2,
+             curve = "Estimated MTE (posterior mean)"),
+  data.frame(u = u_grid, mte = a0_true + a1_true*u_grid + a2_true*u_grid^2,
+             curve = "True MTE (DGP)"))
 
-fig12_2 <- ggplot(mte_curve, aes(x = u)) +
-  geom_ribbon(aes(ymin = 0, ymax = mte_cap_pos, fill = "Displaced, MTE > 0 (behavioral cost)")) +
-  geom_ribbon(aes(ymin = 0, ymax = mte_cap_neg, fill = "Displaced, MTE <= 0 (efficiency gain)")) +
-  geom_line(aes(y = mte, color = "Estimated MTE (posterior mean)"), linewidth = 1) +
-  geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
-  scale_fill_manual(name = NULL, values = c(
-    "Displaced, MTE > 0 (behavioral cost)"    = "grey35",
-    "Displaced, MTE <= 0 (efficiency gain)"   = "grey75")) +
-  scale_color_manual(name = NULL, values = c("Estimated MTE (posterior mean)" = "black")) +
-  labs(x = "u (Unobserved Resistance to Treatment)", y = "Marginal Treatment Effect",
-       caption = paste(
-         "Shaded region: u in [0.30, 0.65] (policy-affected margin).",
-         "Dark gray = human capital loss; light gray = efficiency gain from",
-         "removing low-return borrowers.", sep = "\n")) +
+fig12_2 <- ggplot(mte_curve, aes(x = u, y = mte, linetype = curve, color = curve)) +
+  geom_line(linewidth = 1) +
+  geom_hline(yintercept = 0, linetype = "dotted", color = "grey60") +
+  scale_linetype_manual(name = NULL, values = c(
+    "Estimated MTE (posterior mean)" = "solid", "True MTE (DGP)" = "dashed")) +
+  scale_color_manual(name = NULL, values = c(
+    "Estimated MTE (posterior mean)" = "black", "True MTE (DGP)" = "grey50")) +
+  labs(x = "u (unobserved resistance to completion)", y = "MTE (log salary)") +
   theme(legend.position = "bottom")
 
-save_fig(fig12_2, "fig12_2_mte_policy_R.png")
+save_fig(fig12_2, "fig12_2_mte_R.png")
 
 # ------------------------------------------------------------------------------
 # Fig. 12.3: Benefit-Cost Decomposition - Stacked Bar Chart
@@ -1685,7 +1704,7 @@ cat("                 ", file.path(tables_dir, "Table12_2_Assumptions_R.docx"), 
 cat("                 ", file.path(tables_dir, "Table12_3_CBA_Summary_R.docx"), "\n")
 cat("  Sim results:   ", file.path(tables_dir, "sim_results_ch12.dta"), "\n")
 cat("  Figures:       ", file.path(graphs_dir, "fig12_1_posterior_nb_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_2_mte_policy_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_2_mte_R.png"), "\n")
 cat("                 ", file.path(graphs_dir, "fig12_3_cba_decomp_R.png"), "\n")
 cat("                 ", file.path(graphs_dir, "fig12_4_param_posteriors_R.png"), "\n")
 cat("                 ", file.path(graphs_dir, "fig12_5_mte_byfield_R.png"), "\n")

@@ -41,15 +41,17 @@
     Section 9.  Posterior summaries and inference
     Section 10. Figures
   
-  CBA Framework:
-    Net Benefit^(s) = Fiscal_Savings^(s) - Behavioral_Cost^(s)
+  CBA Framework (REVISION 6):
+    Net social benefit^(s) = Student account^(s) + Federal account^(s)
+                             + Institutional account^(s)
     
-    Fiscal savings:   reduced federal lending on overage × subsidy rate
-    Behavioral cost:  lost human capital for cap-constrained dropouts
-                      (integral of positive MTE over displaced margin)
+    Tuition, loans, subsidies, and taxes are transfers between accounts and
+    net out, leaving -forgone earnings + efficiency gain + avoided
+    instructional cost. Forgone earnings use each displaced completer's
+    expected return, TT(phat) = I(phat)/phat (Section 5).
     
     Policy is efficient when displaced students have negative or near-zero
-    returns; inefficient when displaced students have strongly positive MTE.
+    returns; inefficient when displaced students have strongly positive returns.
   
   Requirements:
     Stata 19 or later
@@ -151,6 +153,28 @@
   REVISION 10 (Nov 2026): base salary computed from the data (geometric
   mean salary of non-completers) instead of the undocumented $47,000.
   CBA and posterior results change; MTE and treatment parameters do not.
+
+  REVISION 11 (Nov 2026): Fig. 12.2 redrawn as the estimated MTE curve
+  (posterior mean) with the true MTE from the DGP; the hard-coded "policy-
+  affected" band (u in [0.30, 0.65]) is removed, u now runs from 0 to 1,
+  and the file is renamed fig12_2_mte_Stata.png. The true-MTE parameters
+  are now globals in Section 1 (used by Section 2 and Fig. 12.2). Section 6
+  prints the expected number of displaced students. Comments corrected
+  (CBA framework, Section 6 header, Section 2 DGP note). No results change.
+
+  REVISION 12 (Nov 2026): THESE CHANGE RESULTS.
+  (1) Returns are converted to dollars as (exp(TT) - 1) x base salary
+      instead of TT x base salary. TT is in log points, so the old version
+      understated the proportional earnings gain (e.g., 0.399 log points =
+      49%, not 39.9%). Applies to forgone earnings and the efficiency gain
+      in Section 6 (point estimate and sensitivity check) and in every
+      posterior draw (Section 7). Forgone earnings, lost tax revenue, the
+      student and federal accounts, net social benefit, the benefit-cost
+      ratio, and the figures built from them change. The MTE, ATE, ATT,
+      ATU, PRTE, displacement, and institutional accounts do not.
+  (2) "MPRTE" renamed "PRTE" throughout (mprte -> prte, mprte_s -> prte_s,
+      etc.), matching the chapter text. sim_results_ch12.dta now stores
+      prte_s instead of mprte_s.
 ===========================================================================*/
 
 
@@ -208,6 +232,11 @@ global prior_hw_subsidy 0.05   // Half-width of uniform prior on subsidy rate
 global prior_sd_tuition 0.08   // SD of log tuition multiplier
 global tax_lo           0.15   // Tax-rate prior: uniform lower bound
 global tax_hi           0.25   // Tax-rate prior: uniform upper bound
+* True MTE in the DGP (Generate_Example_12_1.do, REVISION 3): MTE(u) =
+* a0 + a1*u + a2*u^2. Used in Section 2 and in Fig. 12.2 (REVISION 11).
+global a0_true  0.40
+global a1_true -0.40
+global a2_true  0.10
 
 
 /*---------------------------------------------------------------------------
@@ -371,14 +400,14 @@ if _rc != 0 {
     * completes (index_latent > 0) exactly when U_D is below the propensity
     * score.
     * The MTE declines from 0.40 at u = 0 to 0.10 at u = 1: positive selection
-    * on gains, so students most likely to complete benefit the most
+    * on gains, so students with the lowest resistance benefit the most
     * (Carneiro, Heckman, & Vytlacil, 2011). True ATE = a0 + a1/2 + a2/3 = 0.233.
     * Selection on levels: students with higher resistance have higher
     * earnings without the degree (better outside options), so a naive OLS
     * comparison of completers and non-completers is biased.
-    local a0_true =  0.40
-    local a1_true = -0.40
-    local a2_true =  0.10
+    local a0_true = $a0_true       // globals set in Section 1 (REVISION 11)
+    local a1_true = $a1_true
+    local a2_true = $a2_true
 
     gen u_true      = normal(-epsilon)                // U_D: resistance
     gen mte_true    = `a0_true' + `a1_true'*u_true + `a2_true'*u_true^2
@@ -746,8 +775,9 @@ matrix V_hat  = e(V)
     (a) Remaining: find alternative financing; remain enrolled; D stays 1
     (b) Displaced: cannot cover the gap; D switches from 1 to 0
   
-  Displaced students bear the behavioral cost of the policy: they forego
-  a return equal to their estimated MTE × discounted salary profile.
+  Displaced students bear the behavioral cost of the policy: they forgo
+  their expected return, TT(phat) = I(phat)/phat (Section 5), applied to
+  the base salary and discounted over the earnings horizon.
 ---------------------------------------------------------------------------*/
 
 di _n "============================================================"
@@ -764,36 +794,37 @@ summarize p_displaced if masters == 1 & above_cap == 1
 gen displaced_E = p_displaced * masters    // Expected D: 1 → 0 switchers
 summarize displaced_E
 
-* ── Policy-relevant treatment effect for displaced students ("MPRTE") ───────
+* ── Policy-relevant treatment effect for displaced students (PRTE) ─────────
 * Displacement-weighted average of each completer's expected return,
-* TT(phat) = I(phat)/phat from Section 5 (REVISION 2). Variable names keep
-* the "mprte" label from earlier drafts; conceptually this is a PRTE for a
-* discrete policy (see Chapter 11, Table 11.4).
+* TT(phat) = I(phat)/phat from Section 5 (REVISION 2). This is a PRTE for a
+* discrete policy (see Chapter 11, Table 11.4); variables named "mprte" in
+* earlier drafts were renamed "prte" in REVISION 12.
 * Each student is weighted by their share of total expected displacement.
 * Restricted to completers (displaced_E = 0 for non-completers by construction).
 *
 * Interpretation:
-*   MPRTE > 0  → cap displaces high-return students (efficiency loss)
-*   MPRTE ≈ 0  → cap displaces marginal students (efficiency neutral)
-*   MPRTE < 0  → cap displaces low-return students (efficiency gain)
+*   PRTE > 0  → cap displaces high-return students (efficiency loss)
+*   PRTE ≈ 0  → cap displaces marginal students (efficiency neutral)
+*   PRTE < 0  → cap displaces low-return students (efficiency gain)
 *
 * Note on Stata syntax: gen ... sum() returns a *running* (cumulative) sum,
 * not a total. We use a scalar from summarize r(sum) to compute proper
 * normalized weights that sum to 1.
 qui sum displaced_E if masters == 1
 scalar total_disp = r(sum)
-gen mprte_weight = displaced_E / total_disp if masters == 1
-gen mprte_i      = tt_hat * mprte_weight    if masters == 1
-qui sum mprte_i  if masters == 1
-scalar mprte = r(sum)
+di as text "Expected number displaced (sum of p_displaced): " %6.1f total_disp
+gen prte_weight = displaced_E / total_disp if masters == 1
+gen prte_i      = tt_hat * prte_weight    if masters == 1
+qui sum prte_i  if masters == 1
+scalar prte = r(sum)
 
 di _n "--- Treatment Parameter Hierarchy (Point Estimates) ---"
 di "ATE   (population average):           " %6.4f `ate'
 di "ATT   (E[MTE | D=1], completers):     " %6.4f `att'
 di "ATU   (E[MTE | D=0], non-completers): " %6.4f `atu'
-di "MPRTE (cap-displaced margin):         " %6.4f mprte
-di _n "MPRTE compares the average return of displaced students with the"
-di    "average return of all completers (ATT). If MPRTE > ATT, the cap removes"
+di "PRTE  (displaced completers):         " %6.4f scalar(prte)
+di _n "PRTE compares the average return of displaced students with the"
+di    "average return of all completers (ATT). If PRTE > ATT, the cap removes"
 di    "students with above-average returns among completers (efficiency loss)."
 
 * ── Present value factor ─────────────────────────────────────────────────────
@@ -898,14 +929,16 @@ di as text "Table 12.2 written to $tables_dir/Table12_2_Assumptions_Stata.docx"
 * The present value of repayments on a dollar borrowed is (1 - subsidy
 * rate), so avoided debt service and the subsidy are consistent.
 
-* Forgone earnings (pre-tax): TT(phat) x base_salary x PV factor ($000s)
-gen behav_cost_i = displaced_E * max(0, tt_hat) * ($base_salary/1000) * `pv_factor'
-* Note: max(0, TT) reflects that only students with positive returns suffer a
+* Forgone earnings (pre-tax): (exp(TT) - 1) x base_salary x PV factor ($000s)
+* (REVISION 12). TT(phat) is in log points; exp(TT) - 1 converts it to the
+* proportional earnings gain before it is applied to the base salary.
+gen behav_cost_i = displaced_E * max(0, exp(tt_hat) - 1) * ($base_salary/1000) * `pv_factor'
+* Note: max(0, .) reflects that only students with positive returns suffer a
 * human capital loss. Displaced students with negative TT represent an
 * efficiency GAIN (removing low-return borrowers).
 qui sum behav_cost_i if masters == 1
 local BC_point = r(sum)
-gen efficiency_gain_i = displaced_E * max(0, -tt_hat) * ($base_salary/1000) * `pv_factor'
+gen efficiency_gain_i = displaced_E * max(0, 1 - exp(tt_hat)) * ($base_salary/1000) * `pv_factor'
 qui sum efficiency_gain_i if masters == 1
 local EG_point = r(sum)
 
@@ -1013,10 +1046,10 @@ foreach alt in 0 1 {
         qui sum sens_w
         local prte_k = r(sum)
         local pv_k = (1 - (1 + $discount_rate)^(-`yrs')) / $discount_rate
-        qui replace sens_w = sens_de * max(0, tt_hat) * ($base_salary/1000) * `pv_k' if masters == 1
+        qui replace sens_w = sens_de * max(0, exp(tt_hat) - 1) * ($base_salary/1000) * `pv_k' if masters == 1
         qui sum sens_w
         local bc_k = r(sum)
-        qui replace sens_w = sens_de * max(0, -tt_hat) * ($base_salary/1000) * `pv_k' if masters == 1
+        qui replace sens_w = sens_de * max(0, 1 - exp(tt_hat)) * ($base_salary/1000) * `pv_k' if masters == 1
         qui sum sens_w
         local eg_k = r(sum)
         qui replace sens_w = sens_de * (gross_tuition - net_inst_rev) if masters == 1
@@ -1096,7 +1129,7 @@ postfile sim_handle ///
     draw          ///
     b0_s b1_s b2_s             ///  Posterior draws on beta polynomial (Eq. 12.2)
     m0_s m1_s m2_s             ///  Implied MTE polynomial (Eq. 12.3)
-    ate_s att_s atu_s mprte_s  ///  Treatment parameters per draw (incl. MPRTE)
+    ate_s att_s atu_s prte_s  ///  Treatment parameters per draw (incl. PRTE)
     fiscal_s                   ///  Federal subsidy savings ($000s)
     tax_loss_s                 ///  Lost tax revenue ($000s)
     behav_cost_s               ///  Forgone earnings, pre-tax ($000s)
@@ -1183,20 +1216,21 @@ forvalues s = 1 / $S_draws {
         * Expected return for each completer, TT(phat) = I(phat)/phat
         gen double mte_s = I_s / phat
 
-        * PRTE ("MPRTE"): displacement-weighted average of TT for this draw.
+        * PRTE: displacement-weighted average of TT for this draw.
         * Reuses total_disp scalar from Section 6 (constant across draws since
         * displaced_E is a function of loan_overage, not the MTE polynomial).
-        gen mprte_i_s = displaced_E * mte_s / total_disp if masters == 1
-        sum mprte_i_s if masters == 1
-        local mprte_s = r(sum)
+        gen prte_i_s = displaced_E * mte_s / total_disp if masters == 1
+        sum prte_i_s if masters == 1
+        local prte_s = r(sum)
 
         * Behavioral cost: human capital loss for displaced high-return students
-        gen bc_i_s = displaced_E * max(0, mte_s) * (`base_sal_s'/1000) * `pv_factor'
+        * (exp(TT) - 1) converts log points to a proportional gain (REVISION 12)
+        gen bc_i_s = displaced_E * max(0, exp(mte_s) - 1) * (`base_sal_s'/1000) * `pv_factor'
         sum bc_i_s if masters == 1
         local behav_cost_s = r(sum)
 
         * Efficiency gain: removing low-return constrained students
-        gen eg_i_s = displaced_E * max(0, -mte_s) * (`base_sal_s'/1000) * `pv_factor'
+        gen eg_i_s = displaced_E * max(0, 1 - exp(mte_s)) * (`base_sal_s'/1000) * `pv_factor'
         sum eg_i_s if masters == 1
         local effic_gain_s = r(sum)
 
@@ -1229,7 +1263,7 @@ forvalues s = 1 / $S_draws {
         * Efficiency indicator
         local pnb_positive_s = (`net_benefit_s' > 0)
 
-        drop I_s mte_s mprte_i_s bc_i_s eg_i_s
+        drop I_s mte_s prte_i_s bc_i_s eg_i_s
     }
 
     * ── Post results ──────────────────────────────────────────────────────────
@@ -1237,7 +1271,7 @@ forvalues s = 1 / $S_draws {
         (`s') ///
         (`b0_s') (`b1_s') (`b2_s') ///
         (`m0_s') (`m1_s') (`m2_s') ///
-        (`ate_s') (`att_s') (`atu_s') (`mprte_s') ///
+        (`ate_s') (`att_s') (`atu_s') (`prte_s') ///
         (`fiscal_s') (`tax_loss_s') (`behav_cost_s') (`effic_gain_s') ///
         (`avoid_tuition_s') (`avoid_instr_s') ///
         (`student_acct_s') (`federal_acct_s') (`inst_acct_s') ///
@@ -1296,15 +1330,15 @@ gen pfed_pos_s = (federal_acct_s > 0)
 qui sum pfed_pos_s
 di _n "P(Federal account > 0): " %5.3f r(mean)
 drop pfed_pos_s
-tabstat m0_s m1_s m2_s ate_s att_s atu_s mprte_s, ///
+tabstat m0_s m1_s m2_s ate_s att_s atu_s prte_s, ///
     stats(mean sd) columns(statistics)
 
 * ── Treatment Parameter Posterior Summary (Sects. 12.3.3 and 12.6.3) ─────────
-* Posterior means and 95% credible intervals for ATE, ATT, MPRTE, ATU.
+* Posterior means and 95% credible intervals for ATE, ATT, PRTE, ATU.
 * These four numbers are reported in the text and provide
-* the inferential basis for the MPRTE > ATT claim in the chapter narrative.
+* the inferential basis for the PRTE > ATT claim in the chapter narrative.
 di _n "--- Treatment Parameter Posterior (log-salary units) ---"
-foreach var in ate_s att_s mprte_s atu_s {
+foreach var in ate_s att_s prte_s atu_s {
     qui sum `var'
     local xm = r(mean)
     local xs = r(sd)
@@ -1314,15 +1348,15 @@ foreach var in ate_s att_s mprte_s atu_s {
         "  95% CI: [" %6.4f r(r1) ", " %6.4f r(r2) "]"
 }
 
-* ── P(MPRTE > ATT) — formal inferential statement ────────────────────────────
+* ── P(PRTE > ATT) — formal inferential statement ────────────────────────────
 * The chapter's central policy claim — that the cap pushes out students with
-* above-average returns among completers — is true if MPRTE > ATT in the
+* above-average returns among completers — is true if PRTE > ATT in the
 * posterior. We compute this probability directly from the joint draws.
-gen mprte_gt_att = (mprte_s > att_s)
-qui sum mprte_gt_att
-di _n "P(MPRTE > ATT | data): " %5.3f r(mean) ///
-    "   (posterior probability cap binds high-return margin)"
-drop mprte_gt_att
+gen prte_gt_att = (prte_s > att_s)
+qui sum prte_gt_att
+di _n "P(PRTE > ATT | data): " %5.3f r(mean) ///
+    "   (posterior probability that displaced completers have above-average returns)"
+drop prte_gt_att
 
 * ── P(Net Benefit > 0) ───────────────────────────────────────────────────────
 qui sum pnb_positive_s
@@ -1486,59 +1520,40 @@ graph export "$graphs_dir/fig12_1_posterior_nb_Stata.png", ///
 restore
 
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.2: MTE Curve with Policy-Affected Region Shaded
-* Based on posterior mean MTE polynomial coefficients.
+* Fig. 12.2: Estimated MTE Curve (REVISION 11)
+* Posterior-mean MTE polynomial (Eq. 12.3), with the true MTE from the DGP.
+* The earlier hard-coded "policy-affected" band (u in [0.30, 0.65]) is
+* removed: displaced completers have u < phat, not a fixed range of u.
 * ─────────────────────────────────────────────────────────────────────────────
 preserve
 use "$tables_dir/sim_results_ch12.dta", clear
 
 * Posterior mean coefficients — each command on its own line
 qui sum m0_s
-local b0_pm = r(mean)
+local m0_pm = r(mean)
 qui sum m1_s
-local b1_pm = r(mean)
+local m1_pm = r(mean)
 qui sum m2_s
-local b2_pm = r(mean)
-
-* Identify policy-affected u range:
-* Students pushed out by the cap tend to cluster in the intermediate-u range.
-* Those with u near 0 (low resistance) self-select regardless of credit access.
-* Those with u near 1 (high resistance) would not enroll even without the cap.
-* The cap binds most tightly for students in u ∈ [0.30, 0.65] (medium resistance).
-* UNDER REVIEW (outline Author note 6): these thresholds are hardcoded, not
-* derived from the displacement weights or the loan overage distribution.
-* mte_cap_neg is empty whenever the MTE is positive throughout [0.30, 0.65].
+local m2_pm = r(mean)
 
 clear
-set obs 100
-gen u    = _n / 100
-gen mte  = `b0_pm' + `b1_pm'*u + `b2_pm'*u^2
-gen zero_line = 0
-
-* Policy-affected region: intermediate resistance (calibrated)
-gen region_cap  = (u >= 0.30 & u <= 0.65)
-gen mte_cap_pos = cond(region_cap == 1 & mte > 0, mte, .)   // Behavioral cost area
-gen mte_cap_neg = cond(region_cap == 1 & mte < 0, mte, .)   // Efficiency gain area
+set obs 101
+gen u        = (_n - 1) / 100                    // u = 0, 0.01, ..., 1
+gen mte      = `m0_pm' + `m1_pm'*u + `m2_pm'*u^2
+gen mte_true = $a0_true + $a1_true*u + $a2_true*u^2
 
 twoway ///
-    (rarea zero_line mte_cap_pos u, fcolor(gs5) lwidth(none)) ///
-    (rarea zero_line mte_cap_neg u, fcolor(gs11) lwidth(none)) ///
-    (line mte u, lcolor(gs0) lwidth(medthick) lpattern(solid)), ///
-    yline(0, lpattern(dash) lcolor(gs8)) ///
-    ytitle("Marginal Treatment Effect") ///
-    xtitle("u (Unobserved Resistance to Treatment)") ///
-    legend(order( ///
-        3 "Estimated MTE (posterior mean)" ///
-        1 "Displaced students, MTE > 0 (behavioral cost)" ///
-        2 "Displaced students, MTE {&le} 0 (efficiency gain)") ///
-        cols(1) size(small)) ///
-    note("Shaded region: u {&isin} [0.30, 0.65] (policy-affected margin)." ///
-         "Dark gray = human capital loss; light gray = efficiency gain from" ///
-         "removing low-return borrowers.") ///
-    name(fig12_2_mte_policy, replace)
+    (line mte      u, lcolor(gs0) lwidth(medthick) lpattern(solid)) ///
+    (line mte_true u, lcolor(gs8) lwidth(medthick) lpattern(dash)), ///
+    yline(0, lpattern(shortdash) lcolor(gs10)) ///
+    ytitle("MTE (log salary)") ///
+    xtitle("u (unobserved resistance to completion)") ///
+    legend(order(1 "Estimated MTE (posterior mean)" 2 "True MTE (DGP)") ///
+        cols(1) size(small) position(6)) ///
+    name(fig12_2_mte, replace)
 
-graph export "$graphs_dir/fig12_2_mte_policy_Stata.png", ///
-    name(fig12_2_mte_policy) replace width(1200)
+graph export "$graphs_dir/fig12_2_mte_Stata.png", ///
+    name(fig12_2_mte) replace width(1200)
 
 restore
 
@@ -1798,7 +1813,7 @@ di as text "                $tables_dir/Table12_2_Assumptions_Stata.docx"
 di as text "                $tables_dir/Table12_3_CBA_Summary_Stata.docx"
 di as text "  Sim results:  $tables_dir/sim_results_ch12.dta"
 di as text "  Figures:      $graphs_dir/fig12_1_posterior_nb_Stata.png"
-di as text "                $graphs_dir/fig12_2_mte_policy_Stata.png"
+di as text "                $graphs_dir/fig12_2_mte_Stata.png"
 di as text "                $graphs_dir/fig12_3_cba_decomp_Stata.png"
 di as text "                $graphs_dir/fig12_4_param_posteriors_Stata.png"
 di as text "                $graphs_dir/fig12_5_mte_byfield_Stata.png"
