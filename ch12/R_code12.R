@@ -721,6 +721,14 @@ print(dat %>%
             p10 = quantile(phat, 0.10), p50 = quantile(phat, 0.50),
             p90 = quantile(phat, 0.90), .groups = "drop"))
 
+# Mean propensity score of completers, by exposure to the $100k limit
+# (above_cap from Section 3). Used in Sect. 12.5.1 to explain PRTE > ATT.
+# Equivalent to: tabstat phat if masters == 1, by(above_cap) stats(mean)
+print(dat %>%
+  filter(masters == 1) %>%
+  group_by(above_cap) %>%
+  summarise(mean_phat = mean(phat), n = n(), .groups = "drop"))
+
 
 # ------------------------------------------------------------------------------
 # Section 5: MTE Estimation - Quadratic Polynomial Control Function

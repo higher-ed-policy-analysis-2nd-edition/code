@@ -659,6 +659,10 @@ local ga_coef = _b[ga_funding_adj]
 * Propensity score distribution among completers and non-completers
 tabstat phat, by(masters) stats(mean sd p10 p50 p90)
 
+* Mean propensity score of completers, by exposure to the $100k limit
+* (above_cap from Section 3). Used in Sect. 12.5.1 to explain PRTE > ATT.
+tabstat phat if masters == 1, by(above_cap) stats(mean)
+
 
 /*---------------------------------------------------------------------------
   Section 5: MTE Estimation — Quadratic Polynomial Control Function
