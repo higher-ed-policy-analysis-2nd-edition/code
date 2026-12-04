@@ -27,7 +27,7 @@
 #   numbers reported in the chapter, run Stata_code12.do last.
 #
 # Requirements:
-#   R 4.3 or later; haven, ggplot2, sandwich, car
+#   R 4.3 or later; haven, ggplot2
 #   Run R_code12.R or Stata_code12.do first (for sim_results_ch12.dta).
 #
 # Output:
@@ -44,8 +44,6 @@
 suppressPackageStartupMessages({
   library(haven)     # read_dta()
   library(ggplot2)   # drawing
-  library(sandwich)  # vcovHC()           - robust first-stage F
-  library(car)       # linearHypothesis() - robust first-stage F
 })
 
 # ── Working directory and paths (same logic as R_code12.R) ──────────────────
@@ -109,11 +107,6 @@ n_comp    <- sum(dat$masters == 1)
 n_noncomp <- sum(dat$masters == 0)
 n_exp_c   <- sum(dat$masters == 1 & dat$above_cap == 1)
 n_exp_nc  <- sum(dat$masters == 0 & dat$above_cap == 1)
-
-# First stage: robust F on the instrument (linear probability model)
-lpm <- lm(rhs("masters", c("ga_funding_adj", X_controls)), data = dat)
-f_first <- linearHypothesis(lpm, "ga_funding_adj = 0",
-                            vcov. = vcovHC(lpm, type = "HC1"), test = "F")[2, "F"]
 
 # Probit selection equation (Eq. 12.1) and propensity score
 probit <- glm(rhs("masters", c("ga_funding_adj", X_controls)),
@@ -286,9 +279,8 @@ g <- box(g, 40, 62, 300, 155, "Data",
 g <- box(g, 400, 62, 300, 155, "Selection equation (Eq. 12.1)",
          c(paste0(q("Probit"), " %->% ", q("propensity score, "), "*hat(p)"),
            paste0(q("Mean "), "*hat(p)*", q(paste0(", all completers: ", num(phat_comp, 3)))),
-           paste0(q("Mean "), "*hat(p)*", q(paste0(", exposed completers: ", num(phat_exp, 3)))),
-           paste0("First-stage F (GA funding) = ", num(f_first))),
-         ys = c(114, 138, 162, 186), parse = 1:3)
+           paste0(q("Mean "), "*hat(p)*", q(paste0(", exposed completers: ", num(phat_exp, 3))))),
+         ys = c(114, 138, 162), parse = 1:3)
 g <- box(g, 760, 62, 300, 155, "MTE curve (Eq. 12.3)",
          c(paste0("MTE(u) = ", num(m0, 3), pm(m1), "u", pm(m2), "u\u00b2"),
            paste0("ATE = ", num(ate, 3), " (", pct(ate), ")"),
