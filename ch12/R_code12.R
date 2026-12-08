@@ -164,6 +164,22 @@
 #       and institutional accounts do not.
 #   (2) "MPRTE" renamed "PRTE" throughout (mprte -> prte, mprte_s -> prte_s,
 #       etc.). sim_results_ch12.dta now stores prte_s instead of mprte_s.
+#
+# REVISION 13 (Dec 2026; mirrors Stata_code12.do): (1) Section 4 reports mean
+#   phat for completers by exposure to the limit (used in Sect. 12.5.1).
+#   (2) Section 10 figures renumbered in chapter order: 12.2 MTE curve, 12.4
+#   who bears the cost (was 12.7), 12.5 posterior net social benefit (was
+#   12.1), 12.6 posterior treatment parameters (was 12.4; now includes the
+#   PRTE), 12.7 MTE by program area (was 12.5), 12.8 institutional revenue
+#   loss by program area (was 12.6). The cost-benefit decomposition (old
+#   Fig. 12.3) is dropped; the results-flow figure (Fig. 12.3) and the
+#   workflow schematic (Fig. 12.1) are produced outside this script
+#   (Fig12_results_flow.R). No estimates or simulation draws change.
+# REVISION 14 (Dec 2026; mirrors Stata_code12.do): Fig. 12.6 note corrected
+#   (Eq. 11.3 weights apply to the ATE, ATT, and ATU; the PRTE is weighted by
+#   displacement probability); N shown as "1,000". The legend was already
+#   below the plot in R. Fig. 12.4 title and subtitle removed (the chapter
+#   caption carries them).
 # ==============================================================================
 
 
@@ -250,7 +266,7 @@ write_word_table <- function(df, number, title, note, path,
 }
 
 # NOTE: car and dplyr both export a function called recode() with incompatible
-# argument styles (see Section 10, Fig. 12.5). We avoid recode() entirely and
+# argument styles (see Section 10, Fig. 12.7). We avoid recode() entirely and
 # use a named-vector lookup instead, since which recode() wins can depend on
 # package load order and session state rather than anything in this script.
 # MASS and dplyr both export select(), but this script never calls select(),
@@ -1444,23 +1460,10 @@ save_fig <- function(plot, filename, width = 10, height = 6, dpi = 120) {
          width = width, height = height, dpi = dpi, bg = "white")
 }
 
-# ------------------------------------------------------------------------------
-# Fig. 12.1: Posterior Distribution of Net Social Benefits
-# ------------------------------------------------------------------------------
+# Figures are numbered in chapter order (REVISION 13). Fig. 12.1 (workflow
+# schematic) and Fig. 12.3 (results flow, Fig12_results_flow.R) are produced
+# outside this script.
 sim_results <- haven::read_dta(file.path(tables_dir, "sim_results_ch12.dta"))
-nb_mean_plot <- mean(sim_results$net_benefit_s)
-
-fig12_1 <- ggplot(sim_results, aes(x = net_benefit_s)) +
-  geom_histogram(aes(y = after_stat(count) / sum(after_stat(count)) * 100),
-                  bins = 40, fill = "grey40", color = "black", linewidth = 0.2) +
-  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.8) +
-  geom_vline(xintercept = nb_mean_plot, linetype = "solid", linewidth = 0.8) +
-  labs(x = "Net Social Benefit ($000s)", y = "Percent of Posterior Draws",
-       caption = sprintf(
-         "Dashed line at zero. Solid line at posterior mean (%.1f $000s).\nN = %d posterior draws.",
-         nb_mean_plot, S_draws))
-
-save_fig(fig12_1, "fig12_1_posterior_nb_R.png")
 
 # ------------------------------------------------------------------------------
 # Fig. 12.2: Estimated MTE Curve (REVISION 11)
@@ -1492,64 +1495,84 @@ fig12_2 <- ggplot(mte_curve, aes(x = u, y = mte, linetype = curve, color = curve
 save_fig(fig12_2, "fig12_2_mte_R.png")
 
 # ------------------------------------------------------------------------------
-# Fig. 12.3: Benefit-Cost Decomposition - Stacked Bar Chart
-# Shows posterior mean of each component and their net contribution.
+# Fig. 12.4: Who Bears the Cost - Accounts by Perspective (REVISION 6)
+# Posterior means of the student, federal, and institutional accounts and
+# their sum, the net social benefit.
 # ------------------------------------------------------------------------------
-# Posterior means of the real (non-transfer) components (REVISION 6)
-sc_ai <- mean(sim_results$avoid_instr_s)
-sc_bc <- mean(sim_results$behav_cost_s)
-sc_eg <- mean(sim_results$effic_gain_s)
+sim_results <- haven::read_dta(file.path(tables_dir, "sim_results_ch12.dta"))
 
-decomp_levels <- c("Avoided Instructional Cost", "Efficiency Gain", "Forgone Earnings")
-decomp <- data.frame(
-  label = factor(decomp_levels, levels = decomp_levels),
-  value = c(sc_ai, sc_eg, -sc_bc)
+acct_levels <- c("Students", "Federal Government", "Institutions", "Society (Total)")
+accounts <- data.frame(
+  label = factor(acct_levels, levels = acct_levels),
+  value = c(mean(sim_results$student_acct_s), mean(sim_results$federal_acct_s),
+            mean(sim_results$inst_acct_s),    mean(sim_results$net_benefit_s))
 )
 
-fig12_3 <- ggplot(decomp, aes(x = label, y = value)) +
-  geom_col(fill = "grey55", color = "black") +
+fig12_4 <- ggplot(accounts, aes(x = label, y = value)) +
+  geom_col(fill = "grey45", color = "black") +
   geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
   labs(x = NULL, y = "Posterior Mean ($000s)",
-       title = "Cost-Benefit Decomposition",
-       subtitle = "$100k Federal Loan Cap (Posterior Mean Components)",
        caption = paste(
-         "Forgone earnings shown as negative. Net social benefit =",
-         "Avoided Instructional Cost + Efficiency Gain - Forgone Earnings;",
-         "tuition, loans, subsidies, and taxes are transfers and net out.",
+         "Society = Students + Federal Government + Institutions.",
+         "Students: after-tax earnings, tuition, and lost loan subsidies.",
+         "Federal: subsidy savings minus lost tax revenue.",
          sep = "\n"))
 
-save_fig(fig12_3, "fig12_3_cba_decomp_R.png")
+save_fig(fig12_4, "fig12_4_full_cost_stack_R.png")
 
 # ------------------------------------------------------------------------------
-# Fig. 12.4: Posterior Distribution of ATE, ATT, ATU
+# Fig. 12.5: Posterior Distribution of Net Social Benefits
+# ------------------------------------------------------------------------------
+sim_results <- haven::read_dta(file.path(tables_dir, "sim_results_ch12.dta"))
+nb_mean_plot <- mean(sim_results$net_benefit_s)
+
+fig12_5 <- ggplot(sim_results, aes(x = net_benefit_s)) +
+  geom_histogram(aes(y = after_stat(count) / sum(after_stat(count)) * 100),
+                  bins = 40, fill = "grey40", color = "black", linewidth = 0.2) +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.8) +
+  geom_vline(xintercept = nb_mean_plot, linetype = "solid", linewidth = 0.8) +
+  labs(x = "Net Social Benefit ($000s)", y = "Percent of Posterior Draws",
+       caption = sprintf(
+         "Dashed line at zero. Solid line at posterior mean (%.1f $000s).\nN = %d posterior draws.",
+         nb_mean_plot, S_draws))
+
+save_fig(fig12_5, "fig12_5_posterior_nb_R.png")
+
+# ------------------------------------------------------------------------------
+# Fig. 12.6: Posterior Distribution of ATE, ATT, ATU, and PRTE
 # Illustrates treatment effect heterogeneity across the posterior.
 # ------------------------------------------------------------------------------
 dens_ate <- density(sim_results$ate_s, n = 200)
 dens_att <- density(sim_results$att_s, n = 200)
 dens_atu <- density(sim_results$atu_s, n = 200)
+dens_prte <- density(sim_results$prte_s, n = 200)
 
 dens_df <- rbind(
   data.frame(x = dens_ate$x, d = dens_ate$y, param = "ATE"),
   data.frame(x = dens_att$x, d = dens_att$y, param = "ATT"),
-  data.frame(x = dens_atu$x, d = dens_atu$y, param = "ATU")
+  data.frame(x = dens_atu$x, d = dens_atu$y, param = "ATU"),
+  data.frame(x = dens_prte$x, d = dens_prte$y, param = "PRTE")
 )
-dens_df$param <- factor(dens_df$param, levels = c("ATE", "ATT", "ATU"))
+dens_df$param <- factor(dens_df$param, levels = c("ATE", "ATT", "ATU", "PRTE"))
 
-fig12_4 <- ggplot(dens_df, aes(x = x, y = d, linetype = param, color = param)) +
+fig12_6 <- ggplot(dens_df, aes(x = x, y = d, linetype = param, color = param)) +
   geom_line(linewidth = 0.9) +
-  scale_linetype_manual(name = NULL, values = c(ATE = "solid", ATT = "dashed", ATU = "dotted")) +
-  scale_color_manual(name = NULL, values = c(ATE = "black", ATT = "black", ATU = "grey50")) +
+  scale_linetype_manual(name = NULL, values = c(ATE = "solid", ATT = "dashed", ATU = "dotted",
+                                                  PRTE = "longdash")) +
+  scale_color_manual(name = NULL, values = c(ATE = "black", ATT = "black", ATU = "grey50",
+                                               PRTE = "grey50")) +
   labs(x = "Estimated Treatment Effect (log salary)", y = "Posterior Density",
        caption = paste(
-         "Posterior distributions of the average treatment effects",
-         "(weights as in Chapter 11, Eq. 11.3).",
-         sprintf("N = %d posterior draws.", S_draws), sep = "\n")) +
+         "ATE, ATT, and ATU weights as in Chapter 11, Eq. 11.3; PRTE weighted by",
+         "displacement probability (Sect. 12.4.2).",
+         sprintf("N = %s posterior draws.", format(S_draws, big.mark = ",")),
+         sep = "\n")) +
   theme(legend.position = "bottom")
 
-save_fig(fig12_4, "fig12_4_param_posteriors_R.png")
+save_fig(fig12_6, "fig12_6_param_posteriors_R.png")
 
 # ------------------------------------------------------------------------------
-# Fig. 12.5: MTE Curve by Graduate Program Area (Heterogeneity)
+# Fig. 12.7: MTE Curve by Graduate Program Area (Heterogeneity)
 # Field-specific MTE curves reveal which programs drive the efficiency verdict.
 #
 # REVISION 4: program-area offsets are estimated from the data. The
@@ -1605,7 +1628,7 @@ byfield_long$field <- field_labels[byfield_long$field]
 byfield_long$field <- factor(byfield_long$field,
   levels = c("Health & Related", "STEM", "Business", "Education", "Other (base)"))
 
-fig12_5 <- ggplot(byfield_long, aes(x = u, y = mte, linetype = field, color = field)) +
+fig12_7 <- ggplot(byfield_long, aes(x = u, y = mte, linetype = field, color = field)) +
   geom_line(linewidth = 0.9) +
   geom_hline(yintercept = 0, linetype = "dotted", color = "grey70") +
   scale_linetype_manual(name = NULL, values = c(
@@ -1621,10 +1644,10 @@ fig12_5 <- ggplot(byfield_long, aes(x = u, y = mte, linetype = field, color = fi
          sep = "\n")) +
   theme(legend.position = "bottom")
 
-save_fig(fig12_5, "fig12_5_mte_byfield_R.png")
+save_fig(fig12_7, "fig12_7_mte_byfield_R.png")
 
 # ------------------------------------------------------------------------------
-# Fig. 12.6: Institutional Revenue Loss by Program Area
+# Fig. 12.8: Institutional Revenue Loss by Program Area
 # Illustrates which programs bear the heaviest burden from the cap.
 # ------------------------------------------------------------------------------
 dat_fig6 <- haven::read_dta("Example_12_1.dta")
@@ -1654,7 +1677,7 @@ byarea$sort_order <- match(byarea$prog_area,
 byarea <- byarea[order(byarea$sort_order), ]
 byarea$prog_area <- factor(byarea$prog_area, levels = byarea$prog_area)
 
-fig12_6 <- ggplot(byarea, aes(x = prog_area, y = inst_rev_loss_i)) +
+fig12_8 <- ggplot(byarea, aes(x = prog_area, y = inst_rev_loss_i)) +
   geom_col(fill = "grey55", color = "black") +
   labs(x = NULL, y = "Net Institutional Revenue Loss ($000s)",
        title = "Institutional Revenue Loss by Program Area",
@@ -1666,36 +1689,7 @@ fig12_6 <- ggplot(byarea, aes(x = prog_area, y = inst_rev_loss_i)) +
          "Based on point estimates.",
          sep = "\n"))
 
-save_fig(fig12_6, "fig12_6_inst_rev_byfield_R.png")
-
-# ------------------------------------------------------------------------------
-# Fig. 12.7: Who Bears the Cost - Accounts by Perspective (REVISION 6)
-# Posterior means of the student, federal, and institutional accounts and
-# their sum, the net social benefit.
-# ------------------------------------------------------------------------------
-sim_results <- haven::read_dta(file.path(tables_dir, "sim_results_ch12.dta"))
-
-acct_levels <- c("Students", "Federal Government", "Institutions", "Society (Total)")
-accounts <- data.frame(
-  label = factor(acct_levels, levels = acct_levels),
-  value = c(mean(sim_results$student_acct_s), mean(sim_results$federal_acct_s),
-            mean(sim_results$inst_acct_s),    mean(sim_results$net_benefit_s))
-)
-
-fig12_7 <- ggplot(accounts, aes(x = label, y = value)) +
-  geom_col(fill = "grey45", color = "black") +
-  geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
-  labs(x = NULL, y = "Posterior Mean ($000s)",
-       title = "Who Bears the Cost",
-       subtitle = "Accounts by Perspective (Posterior Means)",
-       caption = paste(
-         "Society = Students + Federal Government + Institutions.",
-         "Students: after-tax earnings, tuition, and lost loan subsidies.",
-         "Federal: subsidy savings minus lost tax revenue.",
-         sep = "\n"))
-
-save_fig(fig12_7, "fig12_7_full_cost_stack_R.png")
-
+save_fig(fig12_8, "fig12_8_inst_rev_byfield_R.png")
 
 # ------------------------------------------------------------------------------
 # End of Script
@@ -1711,12 +1705,11 @@ cat("  Tables:        ", file.path(tables_dir, "Table12_1_Descriptives_R.docx"),
 cat("                 ", file.path(tables_dir, "Table12_2_Assumptions_R.docx"), "\n")
 cat("                 ", file.path(tables_dir, "Table12_3_CBA_Summary_R.docx"), "\n")
 cat("  Sim results:   ", file.path(tables_dir, "sim_results_ch12.dta"), "\n")
-cat("  Figures:       ", file.path(graphs_dir, "fig12_1_posterior_nb_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_2_mte_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_3_cba_decomp_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_4_param_posteriors_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_5_mte_byfield_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_6_inst_rev_byfield_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_7_full_cost_stack_R.png"), "\n")
+cat("  Figures:       ", file.path(graphs_dir, "fig12_2_mte_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_4_full_cost_stack_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_5_posterior_nb_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_6_param_posteriors_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_7_mte_byfield_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_8_inst_rev_byfield_R.png"), "\n")
 
 sink()

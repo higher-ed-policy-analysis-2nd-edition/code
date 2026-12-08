@@ -175,6 +175,21 @@
   (2) "MPRTE" renamed "PRTE" throughout (mprte -> prte, mprte_s -> prte_s,
       etc.), matching the chapter text. sim_results_ch12.dta now stores
       prte_s instead of mprte_s.
+
+  REVISION 13 (Dec 2026): (1) Section 4 reports mean phat for completers
+  by exposure to the limit (used in Sect. 12.5.1). (2) Section 10 figures
+  renumbered in chapter order: 12.2 MTE curve, 12.4 who bears the cost
+  (was 12.7), 12.5 posterior net social benefit (was 12.1), 12.6 posterior
+  treatment parameters (was 12.4; now includes the PRTE), 12.7 MTE by
+  program area (was 12.5), 12.8 institutional revenue loss by program area
+  (was 12.6). The cost-benefit decomposition (old Fig. 12.3) is dropped;
+  the results-flow figure (Fig. 12.3) and the workflow schematic
+  (Fig. 12.1) are produced outside this script (Fig12_results_flow.R).
+  No estimates or simulation draws change.
+  REVISION 14 (Dec 2026): Fig. 12.6 legend moved below the plot; note
+  corrected (Eq. 11.3 weights apply to the ATE, ATT, and ATU; the PRTE is
+  weighted by displacement probability); N shown as "1,000". Fig. 12.4
+  title and subtitle removed (the chapter caption carries them).
 ===========================================================================*/
 
 
@@ -1497,31 +1512,9 @@ di _n "============================================================"
 di    "  Section 10: Figures"
 di    "============================================================"
 
-* ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.1: Posterior Distribution of Net Social Benefits
-* ─────────────────────────────────────────────────────────────────────────────
-preserve
-use "$tables_dir/sim_results_ch12.dta", clear
-
-qui sum net_benefit_s
-local nb_mean_plot = r(mean)
-
-histogram net_benefit_s, ///
-    percent ///
-    fcolor(gs8) lcolor(gs0) lwidth(thin) ///
-    xline(0, lpattern(dash) lcolor(gs0) lwidth(medthick)) ///
-    xline(`nb_mean_plot', lpattern(solid) lcolor(gs0) lwidth(medthick)) ///
-    ytitle("Percent of Posterior Draws") ///
-    xtitle("Net Social Benefit ($000s)") ///
-    note("Dashed line at zero. Solid line at posterior mean (" ///
-         %6.1f `nb_mean_plot' " $000s)." ///
-         "N = $S_draws posterior draws.") ///
-    name(fig12_1_posterior_nb, replace)
-
-graph export "$graphs_dir/fig12_1_posterior_nb_Stata.png", ///
-    name(fig12_1_posterior_nb) replace width(1200)
-
-restore
+* Figures are numbered in chapter order (REVISION 13). Fig. 12.1 (workflow
+* schematic) and Fig. 12.3 (results flow, Fig12_results_flow.R) are produced
+* outside this script.
 
 * ─────────────────────────────────────────────────────────────────────────────
 * Fig. 12.2: Estimated MTE Curve (REVISION 11)
@@ -1562,84 +1555,113 @@ graph export "$graphs_dir/fig12_2_mte_Stata.png", ///
 restore
 
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.3: Benefit–Cost Decomposition — Stacked Bar Chart
-* Shows posterior mean of each component and their net contribution.
+* Fig. 12.4: Who Bears the Cost — Accounts by Perspective (REVISION 6)
+* Posterior means of the student, federal, and institutional accounts and
+* their sum, the net social benefit.
 * ─────────────────────────────────────────────────────────────────────────────
 preserve
 use "$tables_dir/sim_results_ch12.dta", clear
 
-* Posterior means of the real (non-transfer) components (REVISION 6)
-qui sum avoid_instr_s
-scalar sc_ai = r(mean)
-qui sum behav_cost_s
-scalar sc_bc = r(mean)
-qui sum effic_gain_s
-scalar sc_eg = r(mean)
+qui sum student_acct_s
+scalar sc_st = r(mean)
+qui sum federal_acct_s
+scalar sc_fe = r(mean)
+qui sum inst_acct_s
+scalar sc_in = r(mean)
 qui sum net_benefit_s
 scalar sc_nb = r(mean)
 
-* Build a 3-observation summary dataset for plotting
 clear
-set obs 3
+set obs 4
 gen component = _n
 gen label     = ""
 gen value     = .
-replace label = "Avoided Instructional Cost" in 1
-replace label = "Efficiency Gain"            in 2
-replace label = "Forgone Earnings"           in 3
-replace value = sc_ai              in 1
-replace value = sc_eg              in 2
-replace value = -sc_bc             in 3
+replace label = "Students"           in 1
+replace label = "Federal Government" in 2
+replace label = "Institutions"       in 3
+replace label = "Society (Total)"    in 4
+replace value = sc_st in 1
+replace value = sc_fe in 2
+replace value = sc_in in 3
+replace value = sc_nb in 4
 
 graph bar value, over(label, sort(component)) ///
-    bar(1, fcolor(gs4) lcolor(gs0)) ///
+    bar(1, fcolor(gs5) lcolor(gs0)) ///
     yline(0, lpattern(dash) lcolor(gs8)) ///
     ytitle("Posterior Mean ($000s)") ///
-    title("Cost–Benefit Decomposition") ///
-    subtitle("$100k Federal Loan Cap (Posterior Mean Components)") ///
-    note("Forgone earnings shown as negative. Net social benefit =" ///
-         "Avoided Instructional Cost + Efficiency Gain − Forgone Earnings;" ///
-         "tuition, loans, subsidies, and taxes are transfers and net out.") ///
-    name(fig12_3_cba_decomp, replace)
+    note("Society = Students + Federal Government + Institutions." ///
+         "Students: after-tax earnings, tuition, and lost loan subsidies." ///
+         "Federal: subsidy savings minus lost tax revenue.") ///
+    name(fig12_4_full_cost_stack, replace)
 
-graph export "$graphs_dir/fig12_3_cba_decomp_Stata.png", ///
-    name(fig12_3_cba_decomp) replace width(1200)
+graph export "$graphs_dir/fig12_4_full_cost_stack_Stata.png", ///
+    name(fig12_4_full_cost_stack) replace width(1200)
 
 restore
 
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.4: Posterior Distribution of ATE, ATT, ATU
+* Fig. 12.5: Posterior Distribution of Net Social Benefits
+* ─────────────────────────────────────────────────────────────────────────────
+preserve
+use "$tables_dir/sim_results_ch12.dta", clear
+
+qui sum net_benefit_s
+local nb_mean_plot = r(mean)
+
+histogram net_benefit_s, ///
+    percent ///
+    fcolor(gs8) lcolor(gs0) lwidth(thin) ///
+    xline(0, lpattern(dash) lcolor(gs0) lwidth(medthick)) ///
+    xline(`nb_mean_plot', lpattern(solid) lcolor(gs0) lwidth(medthick)) ///
+    ytitle("Percent of Posterior Draws") ///
+    xtitle("Net Social Benefit ($000s)") ///
+    note("Dashed line at zero. Solid line at posterior mean (" ///
+         %6.1f `nb_mean_plot' " $000s)." ///
+         "N = $S_draws posterior draws.") ///
+    name(fig12_5_posterior_nb, replace)
+
+graph export "$graphs_dir/fig12_5_posterior_nb_Stata.png", ///
+    name(fig12_5_posterior_nb) replace width(1200)
+
+restore
+
+* ─────────────────────────────────────────────────────────────────────────────
+* Fig. 12.6: Posterior Distribution of ATE, ATT, ATU, and PRTE
 * Illustrates treatment effect heterogeneity across the posterior.
 * ─────────────────────────────────────────────────────────────────────────────
 preserve
 use "$tables_dir/sim_results_ch12.dta", clear
 
-* Plot three overlapping density curves for the three treatment parameters
+* Plot overlapping density curves for the four treatment parameters
 kdensity ate_s, generate(ate_x ate_d) nograph n(200)
 kdensity att_s, generate(att_x att_d) nograph n(200)
 kdensity atu_s, generate(atu_x atu_d) nograph n(200)
+kdensity prte_s, generate(prte_x prte_d) nograph n(200)
+local S_fmt6 = strtrim(string($S_draws, "%9.0fc"))   // "1,000" (REVISION 14)
 
 twoway ///
     (line ate_d ate_x, lcolor(gs0) lwidth(medthick) lpattern(solid)) ///
     (line att_d att_x, lcolor(gs0) lwidth(medthick) lpattern(dash)) ///
-    (line atu_d atu_x, lcolor(gs6) lwidth(medthick) lpattern(shortdash)), ///
+    (line atu_d atu_x, lcolor(gs6) lwidth(medthick) lpattern(shortdash)) ///
+    (line prte_d prte_x, lcolor(gs6) lwidth(medthick) lpattern(longdash)), ///
     ytitle("Posterior Density") ///
     xtitle("Estimated Treatment Effect (log salary)") ///
-    legend(order(1 "ATE" 2 "ATT" 3 "ATU") cols(3) size(small)) ///
-    note("Posterior distributions of the average treatment effects" ///
-         "(weights as in Chapter 11, Eq. 11.3)." ///
-         "N = $S_draws posterior draws.") ///
-    name(fig12_4_param_posteriors, replace)
+    legend(order(1 "ATE" 2 "ATT" 3 "ATU" 4 "PRTE") cols(4) size(small) ///
+        position(6)) ///
+    note("ATE, ATT, and ATU weights as in Chapter 11, Eq. 11.3; PRTE weighted by" ///
+         "displacement probability (Sect. 12.4.2)." ///
+         "N = `S_fmt6' posterior draws.") ///
+    name(fig12_6_param_posteriors, replace)
 
-graph export "$graphs_dir/fig12_4_param_posteriors_Stata.png", ///
-    name(fig12_4_param_posteriors) replace width(1200)
+graph export "$graphs_dir/fig12_6_param_posteriors_Stata.png", ///
+    name(fig12_6_param_posteriors) replace width(1200)
 
-drop ate_x ate_d att_x att_d atu_x atu_d
+drop ate_x ate_d att_x att_d atu_x atu_d prte_x prte_d
 
 restore
 
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.5: MTE Curve by Graduate Program Area (Heterogeneity)
+* Fig. 12.7: MTE Curve by Graduate Program Area (Heterogeneity)
 * Field-specific MTE curves reveal which programs drive the efficiency verdict.
 * ─────────────────────────────────────────────────────────────────────────────
 * REVISION 4: program-area offsets are estimated from the data. The
@@ -1697,16 +1719,15 @@ twoway ///
         cols(3) size(small)) ///
     note("MTE shifted by program-area offsets estimated from the data (Other = base)." ///
          "Joint test of no differences by program area: p = `p_area_s'.") ///
-    name(fig12_5_mte_byfield, replace)
+    name(fig12_7_mte_byfield, replace)
 
-graph export "$graphs_dir/fig12_5_mte_byfield_Stata.png", ///
-    name(fig12_5_mte_byfield) replace width(1200)
+graph export "$graphs_dir/fig12_7_mte_byfield_Stata.png", ///
+    name(fig12_7_mte_byfield) replace width(1200)
 
 restore
 
-
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.6: Institutional Revenue Loss by Program Area
+* Fig. 12.8: Institutional Revenue Loss by Program Area
 * Illustrates which programs bear the heaviest burden from the cap.
 * ─────────────────────────────────────────────────────────────────────────────
 preserve
@@ -1747,60 +1768,12 @@ graph bar inst_rev_loss_i, over(prog_area, sort(sort_order)) ///
     note("Net revenue = 65% of gross tuition (35% variable cost excluded)." ///
          "Includes the cross-subsidy to other programs (`cs_pct'% of net revenue)." ///
          "Based on point estimates.") ///
-    name(fig12_6_inst_rev_byfield, replace)
+    name(fig12_8_inst_rev_byfield, replace)
 
-graph export "$graphs_dir/fig12_6_inst_rev_byfield_Stata.png", ///
-    name(fig12_6_inst_rev_byfield) replace width(1200)
-
-restore
-
-* ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.7: Who Bears the Cost — Accounts by Perspective (REVISION 6)
-* Posterior means of the student, federal, and institutional accounts and
-* their sum, the net social benefit.
-* ─────────────────────────────────────────────────────────────────────────────
-preserve
-use "$tables_dir/sim_results_ch12.dta", clear
-
-qui sum student_acct_s
-scalar sc_st = r(mean)
-qui sum federal_acct_s
-scalar sc_fe = r(mean)
-qui sum inst_acct_s
-scalar sc_in = r(mean)
-qui sum net_benefit_s
-scalar sc_nb = r(mean)
-
-clear
-set obs 4
-gen component = _n
-gen label     = ""
-gen value     = .
-replace label = "Students"           in 1
-replace label = "Federal Government" in 2
-replace label = "Institutions"       in 3
-replace label = "Society (Total)"    in 4
-replace value = sc_st in 1
-replace value = sc_fe in 2
-replace value = sc_in in 3
-replace value = sc_nb in 4
-
-graph bar value, over(label, sort(component)) ///
-    bar(1, fcolor(gs5) lcolor(gs0)) ///
-    yline(0, lpattern(dash) lcolor(gs8)) ///
-    ytitle("Posterior Mean ($000s)") ///
-    title("Who Bears the Cost") ///
-    subtitle("Accounts by Perspective (Posterior Means)") ///
-    note("Society = Students + Federal Government + Institutions." ///
-         "Students: after-tax earnings, tuition, and lost loan subsidies." ///
-         "Federal: subsidy savings minus lost tax revenue.") ///
-    name(fig12_7_full_cost_stack, replace)
-
-graph export "$graphs_dir/fig12_7_full_cost_stack_Stata.png", ///
-    name(fig12_7_full_cost_stack) replace width(1200)
+graph export "$graphs_dir/fig12_8_inst_rev_byfield_Stata.png", ///
+    name(fig12_8_inst_rev_byfield) replace width(1200)
 
 restore
-
 
 /*---------------------------------------------------------------------------
   End of Script
@@ -1816,12 +1789,11 @@ di as text "  Tables:       $tables_dir/Table12_1_Descriptives_Stata.docx"
 di as text "                $tables_dir/Table12_2_Assumptions_Stata.docx"
 di as text "                $tables_dir/Table12_3_CBA_Summary_Stata.docx"
 di as text "  Sim results:  $tables_dir/sim_results_ch12.dta"
-di as text "  Figures:      $graphs_dir/fig12_1_posterior_nb_Stata.png"
-di as text "                $graphs_dir/fig12_2_mte_Stata.png"
-di as text "                $graphs_dir/fig12_3_cba_decomp_Stata.png"
-di as text "                $graphs_dir/fig12_4_param_posteriors_Stata.png"
-di as text "                $graphs_dir/fig12_5_mte_byfield_Stata.png"
-di as text "                $graphs_dir/fig12_6_inst_rev_byfield_Stata.png"
-di as text "                $graphs_dir/fig12_7_full_cost_stack_Stata.png"
+di as text "  Figures:      $graphs_dir/fig12_2_mte_Stata.png"
+di as text "                $graphs_dir/fig12_4_full_cost_stack_Stata.png"
+di as text "                $graphs_dir/fig12_5_posterior_nb_Stata.png"
+di as text "                $graphs_dir/fig12_6_param_posteriors_Stata.png"
+di as text "                $graphs_dir/fig12_7_mte_byfield_Stata.png"
+di as text "                $graphs_dir/fig12_8_inst_rev_byfield_Stata.png"
 
 log close
