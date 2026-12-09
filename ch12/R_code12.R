@@ -180,6 +180,11 @@
 #   displacement probability); N shown as "1,000". The legend was already
 #   below the plot in R. Fig. 12.4 title and subtitle removed (the chapter
 #   caption carries them).
+# REVISION 15 (Dec 2026; mirrors Stata_code12.do): Sect. 12.7 is cut from the
+#   chapter; the sensitivity analysis moves to Sect. 12.6.5 (Table 12.2
+#   column header updated). The program-area and institutional figures
+#   (formerly Figs. 12.7 and 12.8) are kept as optional analyses, relabeled
+#   Supplementary Figs. S12.1 and S12.2 (files fig12_S1_*, fig12_S2_*).
 # ==============================================================================
 
 
@@ -266,8 +271,8 @@ write_word_table <- function(df, number, title, note, path,
 }
 
 # NOTE: car and dplyr both export a function called recode() with incompatible
-# argument styles (see Section 10, Fig. 12.7). We avoid recode() entirely and
-# use a named-vector lookup instead, since which recode() wins can depend on
+# argument styles (see Section 10, Supplementary Fig. S12.1). We avoid
+# recode() entirely and use a named-vector lookup instead, since which recode() wins can depend on
 # package load order and session state rather than anything in this script.
 # MASS and dplyr both export select(), but this script never calls select(),
 # so that particular collision does not arise here.
@@ -942,7 +947,7 @@ t2 <- data.frame(
     paste0("Uniform, ", pct(tax_lo), " to ", pct(tax_hi)),
     "", sprintf("Log-normal multiplier, SD %.2f", prior_sd_tuition), "Fixed",
     "Fixed"),
-  `Sensitivity check (Sect. 12.7.3)` = c(
+  `Sensitivity check (Sect. 12.6.5)` = c(
     "", "None", "2\u03a6(overage / 50) \u2212 1",
     "", "None", "10 years", "None",
     "", "None", "None",
@@ -1571,9 +1576,15 @@ fig12_6 <- ggplot(dens_df, aes(x = x, y = d, linetype = param, color = param)) +
 
 save_fig(fig12_6, "fig12_6_param_posteriors_R.png")
 
+# ==============================================================================
+# OPTIONAL ANALYSES (not reported in the chapter; REVISION 15)
+# Heterogeneity by program area and institutional effects. Readers can run
+# these to explore how the results vary across fields and institution types.
+# ==============================================================================
+#
 # ------------------------------------------------------------------------------
-# Fig. 12.7: MTE Curve by Graduate Program Area (Heterogeneity)
-# Field-specific MTE curves reveal which programs drive the efficiency verdict.
+# Supplementary Fig. S12.1: MTE Curve by Graduate Program Area (Heterogeneity)
+# Field-specific MTE curves show whether returns differ by program area.
 #
 # REVISION 4: program-area offsets are estimated from the data. The
 # quadratic MTE regression (Eq. 12.2) is re-run with masters x program-area
@@ -1628,7 +1639,7 @@ byfield_long$field <- field_labels[byfield_long$field]
 byfield_long$field <- factor(byfield_long$field,
   levels = c("Health & Related", "STEM", "Business", "Education", "Other (base)"))
 
-fig12_7 <- ggplot(byfield_long, aes(x = u, y = mte, linetype = field, color = field)) +
+fig12_S1 <- ggplot(byfield_long, aes(x = u, y = mte, linetype = field, color = field)) +
   geom_line(linewidth = 0.9) +
   geom_hline(yintercept = 0, linetype = "dotted", color = "grey70") +
   scale_linetype_manual(name = NULL, values = c(
@@ -1644,10 +1655,10 @@ fig12_7 <- ggplot(byfield_long, aes(x = u, y = mte, linetype = field, color = fi
          sep = "\n")) +
   theme(legend.position = "bottom")
 
-save_fig(fig12_7, "fig12_7_mte_byfield_R.png")
+save_fig(fig12_S1, "fig12_S1_mte_byfield_R.png")
 
 # ------------------------------------------------------------------------------
-# Fig. 12.8: Institutional Revenue Loss by Program Area
+# Supplementary Fig. S12.2: Institutional Revenue Loss by Program Area
 # Illustrates which programs bear the heaviest burden from the cap.
 # ------------------------------------------------------------------------------
 dat_fig6 <- haven::read_dta("Example_12_1.dta")
@@ -1677,7 +1688,7 @@ byarea$sort_order <- match(byarea$prog_area,
 byarea <- byarea[order(byarea$sort_order), ]
 byarea$prog_area <- factor(byarea$prog_area, levels = byarea$prog_area)
 
-fig12_8 <- ggplot(byarea, aes(x = prog_area, y = inst_rev_loss_i)) +
+fig12_S2 <- ggplot(byarea, aes(x = prog_area, y = inst_rev_loss_i)) +
   geom_col(fill = "grey55", color = "black") +
   labs(x = NULL, y = "Net Institutional Revenue Loss ($000s)",
        title = "Institutional Revenue Loss by Program Area",
@@ -1689,7 +1700,7 @@ fig12_8 <- ggplot(byarea, aes(x = prog_area, y = inst_rev_loss_i)) +
          "Based on point estimates.",
          sep = "\n"))
 
-save_fig(fig12_8, "fig12_8_inst_rev_byfield_R.png")
+save_fig(fig12_S2, "fig12_S2_inst_rev_byfield_R.png")
 
 # ------------------------------------------------------------------------------
 # End of Script
@@ -1709,7 +1720,7 @@ cat("  Figures:       ", file.path(graphs_dir, "fig12_2_mte_R.png"), "\n")
 cat("                 ", file.path(graphs_dir, "fig12_4_full_cost_stack_R.png"), "\n")
 cat("                 ", file.path(graphs_dir, "fig12_5_posterior_nb_R.png"), "\n")
 cat("                 ", file.path(graphs_dir, "fig12_6_param_posteriors_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_7_mte_byfield_R.png"), "\n")
-cat("                 ", file.path(graphs_dir, "fig12_8_inst_rev_byfield_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_S1_mte_byfield_R.png"), "\n")
+cat("                 ", file.path(graphs_dir, "fig12_S2_inst_rev_byfield_R.png"), "\n")
 
 sink()

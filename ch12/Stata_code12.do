@@ -190,6 +190,11 @@
   corrected (Eq. 11.3 weights apply to the ATE, ATT, and ATU; the PRTE is
   weighted by displacement probability); N shown as "1,000". Fig. 12.4
   title and subtitle removed (the chapter caption carries them).
+  REVISION 15 (Dec 2026): Sect. 12.7 is cut from the chapter; the
+  sensitivity analysis moves to Sect. 12.6.5 (Table 12.2 column header
+  updated). The program-area and institutional figures (formerly Figs.
+  12.7 and 12.8) are kept as optional analyses, relabeled Supplementary
+  Figs. S12.1 and S12.2 (files fig12_S1_*, fig12_S2_*).
 ===========================================================================*/
 
 
@@ -874,7 +879,7 @@ putdocx table t2 = (16, 4), border(all, nil) layout(autofitcontents)
 putdocx table t2(1,1) = ("Parameter")
 putdocx table t2(1,2) = ("Baseline value")
 putdocx table t2(1,3) = ("Prior distribution (Sect. 12.6)")
-putdocx table t2(1,4) = ("Sensitivity check (Sect. 12.7.3)")
+putdocx table t2(1,4) = ("Sensitivity check (Sect. 12.6.5)")
 putdocx table t2(2,1) = ("Policy and behavior"), italic
 putdocx table t2(3,1) = ("    Aggregate loan limit")
 putdocx table t2(3,2) = (char(36) + strtrim(string(1000*$cap_threshold, "%12.0fc")))
@@ -1660,9 +1665,15 @@ drop ate_x ate_d att_x att_d atu_x atu_d prte_x prte_d
 
 restore
 
+* =============================================================================
+* OPTIONAL ANALYSES (not reported in the chapter; REVISION 15)
+* Heterogeneity by program area and institutional effects. Readers can run
+* these to explore how the results vary across fields and institution types.
+* =============================================================================
+*
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.7: MTE Curve by Graduate Program Area (Heterogeneity)
-* Field-specific MTE curves reveal which programs drive the efficiency verdict.
+* Supplementary Fig. S12.1: MTE Curve by Graduate Program Area (Heterogeneity)
+* Field-specific MTE curves show whether returns differ by program area.
 * ─────────────────────────────────────────────────────────────────────────────
 * REVISION 4: program-area offsets are estimated from the data. The
 * quadratic MTE regression (Eq. 12.2) is re-run with masters x program-area
@@ -1719,15 +1730,15 @@ twoway ///
         cols(3) size(small)) ///
     note("MTE shifted by program-area offsets estimated from the data (Other = base)." ///
          "Joint test of no differences by program area: p = `p_area_s'.") ///
-    name(fig12_7_mte_byfield, replace)
+    name(fig12_S1_mte_byfield, replace)
 
-graph export "$graphs_dir/fig12_7_mte_byfield_Stata.png", ///
-    name(fig12_7_mte_byfield) replace width(1200)
+graph export "$graphs_dir/fig12_S1_mte_byfield_Stata.png", ///
+    name(fig12_S1_mte_byfield) replace width(1200)
 
 restore
 
 * ─────────────────────────────────────────────────────────────────────────────
-* Fig. 12.8: Institutional Revenue Loss by Program Area
+* Supplementary Fig. S12.2: Institutional Revenue Loss by Program Area
 * Illustrates which programs bear the heaviest burden from the cap.
 * ─────────────────────────────────────────────────────────────────────────────
 preserve
@@ -1768,10 +1779,10 @@ graph bar inst_rev_loss_i, over(prog_area, sort(sort_order)) ///
     note("Net revenue = 65% of gross tuition (35% variable cost excluded)." ///
          "Includes the cross-subsidy to other programs (`cs_pct'% of net revenue)." ///
          "Based on point estimates.") ///
-    name(fig12_8_inst_rev_byfield, replace)
+    name(fig12_S2_inst_rev_byfield, replace)
 
-graph export "$graphs_dir/fig12_8_inst_rev_byfield_Stata.png", ///
-    name(fig12_8_inst_rev_byfield) replace width(1200)
+graph export "$graphs_dir/fig12_S2_inst_rev_byfield_Stata.png", ///
+    name(fig12_S2_inst_rev_byfield) replace width(1200)
 
 restore
 
@@ -1793,7 +1804,7 @@ di as text "  Figures:      $graphs_dir/fig12_2_mte_Stata.png"
 di as text "                $graphs_dir/fig12_4_full_cost_stack_Stata.png"
 di as text "                $graphs_dir/fig12_5_posterior_nb_Stata.png"
 di as text "                $graphs_dir/fig12_6_param_posteriors_Stata.png"
-di as text "                $graphs_dir/fig12_7_mte_byfield_Stata.png"
-di as text "                $graphs_dir/fig12_8_inst_rev_byfield_Stata.png"
+di as text "                $graphs_dir/fig12_S1_mte_byfield_Stata.png"
+di as text "                $graphs_dir/fig12_S2_inst_rev_byfield_Stata.png"
 
 log close
